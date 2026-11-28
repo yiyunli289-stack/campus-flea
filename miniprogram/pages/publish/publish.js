@@ -8,6 +8,7 @@ Page({
     cats: [],
     cat: 'book',
     tradeType: '定价',
+    offerDurationHours:48,
     allowBargain: true,
     conditions: CONDITIONS,
     condition: '几乎全新',
@@ -121,7 +122,8 @@ Page({
       images:d.images.slice(), innerPhotos:d.innerPhotos.slice(),
       isbn:d.isbn, author:d.author, publisher:d.publisher, edition:d.edition,
       college:d.colleges[d.collegeIndex], course:d.course,
-      noteLevel:d.noteLevel, noteDesc:d.noteDesc, defects:d.defects
+      noteLevel:d.noteLevel, noteDesc:d.noteDesc, defects:d.defects,
+      offerDurationHours: Number(d.offerDurationHours) || 48
     };
     this.setData({submitting:true});
     try {

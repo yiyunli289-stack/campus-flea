@@ -29,10 +29,13 @@ function loadPage(name, { respond = () => [], stored = {}, user = null, wx = {},
   const app = {
     globalData: { userInfo: user, campus: CAMPUS_LIST[0], campusList: CAMPUS_LIST, categoryMap: CATEGORY_MAP },
     call(name, data) {
+      // 订阅预热的调用不计入列表查询断言
+      if (name === 'notification') return Promise.resolve({ choices: [], ticketId: '' });
       calls.push({ name, data });
       return Promise.resolve(respond(data, name));
     },
-    ensureProfile() { return profile ? profile() : Promise.resolve(this.globalData.userInfo); }
+    ensureProfile() { return profile ? profile() : Promise.resolve(this.globalData.userInfo); },
+    refreshUnread() { return Promise.resolve(0); }
   };
   let definition;
   let stopped = 0;
@@ -43,6 +46,9 @@ function loadPage(name, { respond = () => [], stored = {}, user = null, wx = {},
     getApp: () => app,
     require: createRequire(filename),
     setTimeout: (resume, delay) => { delays.push({ resume, delay }); },
+    // 消息页和聊天页的轮询在测试里不实际触发
+    setInterval: () => 0,
+    clearInterval: () => {},
     wx: {
       getStorageSync: (key) => storage.get(key) || '',
       setStorageSync: (key, value) => storage.set(key, value),
@@ -52,6 +58,8 @@ function loadPage(name, { respond = () => [], stored = {}, user = null, wx = {},
       ...wx
     }
   };
+  // 页面里的 require 走真实 Node 上下文，notifications 等模块用的 getApp 是全局的
+  globalThis.getApp = () => app;
   vm.runInNewContext(readFileSync(filename, 'utf8'), runtime, { filename });
   if (definition.data) definition.data = structuredClone(definition.data);
   definition.setData = function (patch, done) {
@@ -244,11 +252,12 @@ for (const { name, service, action, key, response } of readPages) {
     assert.equal(id(), 'data-2');
     await page.onShow();
     assert.equal(id(), 'data-2');
-    assert.equal(calls.length, 3);
-    assert.equal(calls[0].name, service);
-    assert.equal(calls[0].data.action, action);
-    if (name === 'detail') assert.equal(calls[0].data.id, 'route-item');
-    if (name === 'chat') assert.equal(calls[0].data.conversationId, 'route-item');
+    const listCalls = calls.filter((c) => c.name !== 'notification');
+    assert.equal(listCalls.length, 3);
+    assert.equal(listCalls[0].name, service);
+    assert.equal(listCalls[0].data.action, action);
+    if (name === 'detail') assert.equal(listCalls[0].data.id, 'route-item');
+    if (name === 'chat') assert.equal(listCalls[0].data.conversationId, 'route-item');
   });
 }
 
@@ -268,7 +277,7 @@ test('报价按当前子标签加载，切换后过期请求不能覆盖结果',
   assert.equal(page.data.sent[0]._id, 'sent');
   page.onHide();
   await page.onShow();
-  assert.deepEqual(calls.map(({ data }) => [data.action, data.goodsId]), [
+  assert.deepEqual(calls.filter((c) => c.name !== 'notification').map(({ data }) => [data.action, data.goodsId]), [
     ['received', 'g1'], ['sent', 'g1'], ['sent', 'g1']
   ]);
 });

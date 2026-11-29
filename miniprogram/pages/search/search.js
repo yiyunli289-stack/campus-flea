@@ -3,6 +3,7 @@ const { CATEGORY_MAP, CONDITIONS, TRADE_TYPES, CAMPUS_LIST } = require('../../ut
 const { ALL_COLLEGES } = require('../../utils/colleges');
 const { decorateGoods } = require('../../utils/format');
 const { withPageReload, reloadLatest } = require('../../utils/page-reload');
+const { storageKey, recordSearch } = require('../../utils/search-interest');
 
 function isTemporaryNetworkError(err) {
   if (!err || err.biz || err.friendly) return false;
@@ -105,7 +106,11 @@ Page(withPageReload({
   onMin(e) { this.setData({ priceMin: e.detail.value }); },
   onMax(e) { this.setData({ priceMax: e.detail.value }); },
 
-  doSearch() { return this.search(); },
+  doSearch() {
+    const key = storageKey(app.globalData.userInfo);
+    wx.setStorageSync(key, recordSearch(wx.getStorageSync(key), this.data.keyword));
+    return this.search();
+  },
 
   reset() {
     this.setData({

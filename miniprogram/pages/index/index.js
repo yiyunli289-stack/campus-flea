@@ -1,6 +1,8 @@
 const app = getApp();
 const { HOT_COLLEGES } = require('../../utils/colleges');
 const { decorateGoods } = require('../../utils/format');
+const { recommendGoods } = require('../../utils/recommend');
+const { storageKey, recentSearches } = require('../../utils/search-interest');
 const { withPageReload, reloadLatest } = require('../../utils/page-reload');
 
 const ALL_CAMPUS = '全部校区';
@@ -26,17 +28,32 @@ Page(withPageReload({
   },
 
   reload() {
-    const params = { action: 'search' };
+    const params = { action: 'search', limit: 100 };
     if (this.data.campus && this.data.campus !== ALL_CAMPUS) params.campus = this.data.campus;
     if (this.data.activeTab === 'book') params.cat = 'book';
     const query = JSON.stringify(params);
-    return reloadLatest(this, () => {
+    return reloadLatest(this, async () => {
       const patch = { loading: true, loadError: '' };
       if (query !== this._loadedQuery) patch.goods = [];
       this.setData(patch);
-      return app.call('goods', params);
-    }, (list) => {
-      const goods = decorateGoods(list);
+      const list = await app.call('goods', params);
+      const user = app.globalData.userInfo;
+      const searches = recentSearches(wx.getStorageSync(storageKey(user)));
+      let purchases = [];
+      if (searches.length && user && user._openid) {
+        try {
+          const sent = await app.call('offer', { action: 'sent' });
+          purchases = sent.filter(row => row.status === 'completed');
+        } catch (err) { /* 购买记录暂不可用时仍展示首页 */ }
+      }
+      return { list, searches, purchases };
+    }, ({ list, searches, purchases }) => {
+      const user = app.globalData.userInfo || {};
+      const goods = decorateGoods(recommendGoods(list, {
+        college: user.college,
+        bookOnly: this.data.activeTab === 'book',
+        searches, purchases
+      }));
       this._loadedQuery = query;
       this.setData({ goods, loading: false });
     }, (err) => {

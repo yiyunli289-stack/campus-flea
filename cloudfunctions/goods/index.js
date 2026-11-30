@@ -106,8 +106,11 @@ async function search(params) {
     if (pc.length === 1) where.price = pc[0];
     else if (pc.length === 2) where.price = _.and(pc[0], pc[1]);
 
+    const requestedLimit = Number(params.limit);
+    const limit = Number.isFinite(requestedLimit) && requestedLimit > 0
+      ? Math.min(Math.floor(requestedLimit), 100) : 50;
     const res = await db.collection('goods').where(where).orderBy('createdAt', 'desc')
-      .skip(params.skip || 0).limit(50).get();
+      .skip(params.skip || 0).limit(limit).get();
     return { code: 0, data: res.data.map(publicListing) };
   } catch (e) {
     console.error('search error:', e);
